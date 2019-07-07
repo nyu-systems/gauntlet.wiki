@@ -1,4 +1,5 @@
-# The P4 Spec
+# The P4 Spec Grammar
+https://p4.org/p4-spec/docs/P4-16-v1.1.0-spec.html#sec-grammar
 
 # Global Declarations
 ## Headers
