@@ -44,7 +44,6 @@ ipv4_t.declare('mk_ipv4_t',
 ipv4_t = ipv4_t.create()
 
 ```
-
 Per defined header, z3py must declare a global input constant and boolean that indicates if the header is valid: 
 ```
 ethernet = Const('ethernet', ethernet_t)
@@ -106,8 +105,102 @@ ingress_metadata_t.declare('mk_ingress_metadata_t',
 ingress_metadata_t = ingress_metadata_t.create()
 ```
 
+## Table Type Declarations
+Each table defines a match-action pair, with the match being an arbitrary key structure. This requires the definition of a custom datatype per table.
+For example, an IP table may match on source and destination IP address:
+```
+@name("ingress.ipv4_fib") table ipv4_fib_0 {
+        key = {
+            hdr.ipv4.srcAddr         : exact @name("hdr.ipv4.srcAddr") ;
+            hdr.ipv4.dstAddr         : exact @name("hdr.ipv4.dstAddr") ;
+       }
+} 
+```
+which will result in the following top level Z3 declaration:
+
+```
+ma_ipv4_fib_0 = Datatype('ma_ipv4_fib_0')
+ma_ipv4_fib_0.declare('mk_ma_ipv4_fib_0',
+                      ('key_0', BitVecSort(32)),
+                      ('key_1', BitVecSort(32)),
+                      ('action', IntSort()))
+ma_ipv4_fib_0 = ma_ipv4_fib_0.create()
+```
+The specific width of each key has to be inferred from the compiler or header declarations. Actions are considered to be enums and are thus defined as integer type (TBD add reference to the control pipeline behavior).
+
+### Match-Action Entries
+Each table typically allows the insertion of match-action entries by the control plane. This requires the definition of a new input constant:
+```
+ipv4_fib_0_m = Const('ipv4_fib_0_m', ma_ipv4_fib_0)
+```
 
 # The Control Pipeline
+
+Z3Py allows the definition of macros in Python, which simplifies the translation of P4 programs to Z3 greatly.
+A P4 control pipeline can be transposed almost identically to z3py. For example, a program in form of:
+```
+control ingress(inout Headers h, inout Meta m, inout standard_metadata_t sm) {
+
+    @name(".NoAction") action NoAction_0() {
+        ...
+    }
+    @name("ingress.c.a") action c_a_0() {
+        ...
+    }
+    bit<32> key_0;
+    @name("ingress.c.t") table c_t {
+        ...
+    }
+    apply {
+        ...
+    }
+}
+```
+can be expressed as 
+```
+def ingress():
+
+    def c_a_0():
+    	''' Action '''
+        ...
+
+    def NoAction_0():
+    	''' Action '''
+        ...
+
+ 	key_0 = BitVec('key_0', 32)
+
+    def c_t():
+    	''' Table '''
+        ...
+
+    def apply():
+    	''' Apply Pipeline '''
+        ...
+
+	return apply()
+
+```
+
+Each function in the Python program must return a boolean Z3 expression. All expressions are conjugated into a large statement and returned to the main program.
+
+## Constants and Variables
+
+## Assignments
+P4 variable assignments are expressed as constraints in the z3py program. For example, 
+
+ 
+## Arithmetic
+P4 control pipelines may perform arithmetic and declare constants. Conveniently, z3py allows conventional arithmetic on bitvectors and no conversion is necessary. The addition of two headers in P4:
+```
+h.h.a + h.h.a;
+```
+will look like this
+```
+hdr.a(h) + hdr.a(h)
+```
+in z3py. 
+
 
 ## Actions
 ## Tables
