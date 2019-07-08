@@ -183,12 +183,29 @@ def ingress():
 
 ```
 
-Each function in the Python program must return a boolean Z3 expression. All expressions are conjugated into a large statement and returned to the main program.
+Each function in the Python program must return a boolean Z3 expression. All expressions are conjugated into a large statement and returned to the main program. The translation roughly follows the schema of the [P4 control grammar](https://p4.org/p4-spec/docs/P4-16-v1.1.0-spec.html#sec-control).
+
+
 
 ## Constants and Variables
-
+Any constants and variables declared in the control function are translated in place. Variables such as 
+```
+bit<32> key_0;
+```
+are converted to
+```
+key_0 = BitVec('key_0', 32)
+```
+Constants are also directly translated. For example,
+```
+bit<32> key_0 = 32w0
+```
+to
+```
+key_0 = BitVecVal(0, 32)
+```
 ## Assignments
-P4 variable assignments are expressed as constraints in the z3py program. For example, 
+P4 variable assignments are expressed as constraints in the z3py program. 
 
  
 ## Arithmetic
