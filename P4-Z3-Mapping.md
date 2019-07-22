@@ -137,7 +137,7 @@ ipv4_fib_0_m = Const('ipv4_fib_0_m', ma_ipv4_fib_0)
 
 # The Control Pipeline
 
-Z3Py allows the definition of macros in Python, which simplifies the translation of P4 programs to Z3 greatly.
+Z3Py allows the definition of macros in Python, which simplifies the translation of P4 programs to Z3.
 A P4 control pipeline can be transposed almost identically to z3py. For example, a program in form of:
 ```
 control ingress(inout Headers h, inout Meta m, inout standard_metadata_t sm) {
@@ -162,33 +162,63 @@ can be expressed as
 def ingress():
 
     def c_a_0():
-    	''' Action '''
+        ''' Action '''
         ...
 
     def NoAction_0():
-    	''' Action '''
+        ''' Action '''
         ...
 
- 	key_0 = BitVec('key_0', 32)
+    key_0 = BitVec('key_0', 32)
 
     def c_t():
-    	''' Table '''
+        ''' Table '''
         ...
 
     def apply():
-    	''' Apply Pipeline '''
+        ''' Apply Pipeline '''
         ...
 
-	return apply()
+    return apply()
 
 ```
 
-Each function in the Python program must return a boolean Z3 expression. All expressions are conjugated into a large statement and returned to the main program. The translation roughly follows the schema of the [P4 control grammar](https://p4.org/p4-spec/docs/P4-16-v1.1.0-spec.html#sec-control).
+Each function in the Python program must return a boolean Z3 expression. All expressions are conjugated and returned to the main program. The translation roughly follows the schema of the [P4 control grammar](https://p4.org/p4-spec/docs/P4-16-v1.1.0-spec.html#sec-control).
+
+## assignmentOrMethodCallStatements
+
+The z3py version of a P4 program is constructed as a nested list of function calls. In P4, each assignmentOrMethodCallStatement has the possibility of modifying a header or output value. Each modification affects subsequent operations and must be propagated through all subexpressions. For example, a table may have two different types of actions:
+```
+action c_a_0() {
+    hdr.ipv4.srcAddr = hdr.ipv4.dstAddr;
+}
+action c_b_0() {
+    hdr.ipv4.dstAddr = hdr.ipv4.srcAddr;
+}
+```
+These actions are mutually exclusive and could affect the control flow in different ways. z3py takes this into consideration by introducing the step call:
+```
+func_chain = apply() # this is the P4 control apply()
+ # traverse all function calls and build the expression tree
+return step(func_chain, assigns=[], rets=[p4_return])
+```
+defined as 
+```
+def step(func_chain, rets, assigns):
+    if func_chain:
+        rets = list(rets)  # do not propagate the list per step
+        next_fun = func_chain[0]
+        func_chain = func_chain[1:]
+        assigns.append(next_fun(func_chain, rets))
+    else:
+        assigns.append(True)
+    return And(assigns)
+```
+For every assignmentOrMethodCallStatement or table in the apply body, a function is appended to the function list. The completed version is then traversed using `step()`. steps pops the first function in the list and executes the next procedure. The returned expressions are collected and conjugated.`rets` is a list of modified variables, which are propagated through the subsequent functions.
 
 
-
-## Constants and Variables
-Any constants and variables declared in the control function are translated in place. Variables such as 
+## Variable and Constant Declaration
+Any variables and constants declared in the control function are translated in place. Variables such as 
 ```
 bit<32> key_0;
 ```
@@ -204,8 +234,45 @@ to
 ```
 key_0 = BitVecVal(0, 32)
 ```
+
+## Instantiation
+
 ## Assignments
-P4 variable assignments are expressed as constraints in the z3py program. 
+  ### Assignments to local variables
+  ### Assignments to output variables
+
+
+## Action Declaration
+In z3py, each action has two basic arguments and returns a step call. The two arguments are the list of follow-up functions, and the list of variable modification. Each action declaration declares a list of assignments, which are passed to the step function. An example:
+
+```
+@name("ingress.c.a") action c_a_0() {
+    hdr.ipv4.srcAddr = hdr.ipv4.dstAddr;
+}
+```
+is translated to:
+```
+    def c_a_0(func_chain, rets):
+        ''' This is an action '''
+        # this is the list of assignments in this function
+        assigns = []
+
+        # this is one assignment block
+        new_ret = len(rets)
+        prev_ret = new_ret - 1
+        rets.append(Const("ret_%d" % new_ret, p4_output))
+        update = p4_output.mk_output(hdr.mk_hdr(
+            hdr.dstAddr(p4_output.hdr(rets[prev_ret])),
+            hdr.dstAddr(p4_output.hdr(rets[prev_ret]))),
+            p4_output.egress_spec(rets[prev_ret]))
+        assigns.append(rets[new_ret] == update)
+
+        # pass the list of assignments into the step chain
+        return step(func_chain, rets, assigns)
+```
+
+## Table Declaration
+
 
  
 ## Arithmetic
@@ -218,7 +285,3 @@ will look like this
 hdr.a(h) + hdr.a(h)
 ```
 in z3py. 
-
-
-## Actions
-## Tables
