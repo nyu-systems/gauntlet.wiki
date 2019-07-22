@@ -238,9 +238,12 @@ key_0 = BitVecVal(0, 32)
 ## Instantiation
 
 ## Assignments
-  ### Assignments to local variables
-  ### Assignments to output variables
+Control pipelines contain two different types of variable modifications and assignments. They may either modify a locally declared variable or a value that affects future processing state or the output header. In terms of program output, only the latter assignments are relevant to the first-order-logic flow. However, local assignments may indirectly affect control flow and variable output.
 
+### Assignments to output variables
+
+
+### Assignments to local variables
 
 ## Action Declaration
 In z3py, each action has two basic arguments and returns a step call. The two arguments are the list of follow-up functions, and the list of variable modification. Each action declaration declares a list of assignments, which are passed to the step function. An example:
